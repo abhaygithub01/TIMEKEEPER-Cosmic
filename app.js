@@ -1,0 +1,16 @@
+const $=id=>document.getElementById(id), HOUR=3600000, DEFAULT=10000*HOUR;
+let state=JSON.parse(localStorage.getItem('tk-state')||'null');
+if(!state){state={duration:DEFAULT,remaining:DEFAULT,deadline:Date.now()+DEFAULT,running:true};save()}
+function save(){localStorage.setItem('tk-state',JSON.stringify(state))}
+function left(){return state.running?Math.max(0,state.deadline-Date.now()):Math.max(0,state.remaining)}
+function pad(n){return String(n).padStart(2,'0')}
+function duration(ms){let s=Math.ceil(ms/1000),h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);s%=60;return {h,m,s}}
+function fmt(ms){let t=duration(ms);return `${t.h.toLocaleString('en-US')}:${pad(t.m)}:${pad(t.s)}`}
+function render(){let now=new Date(),l=left(),t=duration(l),spent=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('dateText').textContent=now.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});$('clockText').textContent=now.toLocaleTimeString(undefined,{hour12:false});$('countdown').innerHTML=`${t.h.toLocaleString('en-US')}<span class="unit">h</span> ${pad(t.m)}:${pad(t.s)}`;$('todaySpent').textContent=fmt(spent*1000);$('remainingHours').textContent=(l/HOUR).toLocaleString(undefined,{maximumFractionDigits:2})+' h';let elapsed=Math.max(0,state.duration-l);$('elapsedTotal').textContent=(elapsed/HOUR).toFixed(2)+'h elapsed';$('progressFill').style.width=Math.min(100,elapsed/state.duration*100)+'%';$('liveState').textContent=state.running?'RUNNING':'PAUSED';$('pauseBtn').textContent=state.running?'Pause':'Resume';$('saverDate').textContent=$('dateText').textContent;$('saverClock').textContent=$('clockText').textContent;$('saverDigits').textContent=`${t.h.toLocaleString('en-US')} h ${pad(t.m)}:${pad(t.s)}`;$('saverToday').textContent='TODAY SPENT  '+fmt(spent*1000);if(state.running&&l===0){state.running=false;state.remaining=0;save();$('liveState').textContent='COMPLETE';$('pauseBtn').textContent='Resume'}}
+$('pauseBtn').onclick=()=>{if(state.running){state.remaining=left();state.running=false}else{state.deadline=Date.now()+state.remaining;state.running=true}save();render()};
+$('resetBtn').onclick=()=>{state={duration:DEFAULT,remaining:DEFAULT,deadline:Date.now()+DEFAULT,running:true};save();render()};
+$('applyBtn').onclick=()=>{let h=Math.min(99999999,Math.max(0,Number($('hoursInput').value)||0)),m=Math.min(59,Math.max(0,Number($('minutesInput').value)||0)),s=Math.min(59,Math.max(0,Number($('secondsInput').value)||0)),ms=((h*60+m)*60+s)*1000;state={duration:ms,remaining:ms,deadline:Date.now()+ms,running:true};save();render()};
+$('screenBtn').onclick=()=>{$('saver').hidden=false;if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})};$('exitSaver').onclick=()=>{$('saver').hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('installBtn').hidden=false});$('installBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('installBtn').hidden=true}};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js'));
+render();setInterval(render,250);
